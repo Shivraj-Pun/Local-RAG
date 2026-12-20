@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from pathlib import Path
 
@@ -11,6 +12,24 @@ from rag_assistant.api import RAGApplicationService
 from rag_assistant.config import load_settings
 from rag_assistant.domain import AgentResponse, IngestionStatus, RAGError
 from rag_assistant.ingestion import TesseractOCRProvider
+
+_DISPLAY_CITATION_RE = re.compile(r"\s*\[S\d+(?:\s*,\s*S\d+)*\]\s*")
+
+
+def _format_clean_answer(text: str) -> str:
+    """Remove inline [S#] citation tags from user-visible answer text."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        cleaned = _DISPLAY_CITATION_RE.sub(" ", line)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
+        # Preserve leading indentation for Markdown nested bullets cleanly.
+        indent_len = len(line) - len(line.lstrip(" "))
+        if cleaned.strip():
+            lines.append((" " * indent_len) + cleaned.strip())
+        else:
+            lines.append("")
+    return "\n".join(lines).strip()
 
 st.set_page_config(
     page_title="Local-RAG Assistant",
@@ -60,16 +79,22 @@ def _get_service(
     return st.session_state["service"]  # type: ignore[no-any-return]
 
 
-def _render_response(resp: AgentResponse, *, msg_index: int) -> str | None:
-    """Render answer, validated source cards, follow-up buttons, and Execution Trace."""
+def _render_response(
+    resp: AgentResponse,
+    *,
+    msg_index: int,
+    show_sources: bool = False,
+    show_trace: bool = False,
+) -> str | None:
+    """Render clean answer text, optional source cards, follow-ups, and optional trace."""
     clicked_followup: str | None = None
-    st.markdown(resp.answer)
+    st.markdown(_format_clean_answer(resp.answer))
 
     if resp.warnings:
         for warn in resp.warnings:
             st.warning(warn)
 
-    if resp.citations:
+    if show_sources and resp.citations:
         with st.expander(f"Sources ({len(resp.citations)})", expanded=False):
             for cit in resp.citations:
                 page_txt = f"Page {cit.page_number}" if cit.page_number else "Page unknown"
@@ -86,14 +111,15 @@ def _render_response(resp: AgentResponse, *, msg_index: int) -> str | None:
             if cols[col_idx].button(suggestion, key=f"fu_{msg_index}_{col_idx}"):
                 clicked_followup = suggestion
 
-    with st.expander(f"Execution Trace ({resp.latency_ms:.1f} ms)"):
-        st.caption(
-            "Operational events only (routing, retrieval counts, timings, retries, and "
-            "citation checks). Hidden model reasoning is never exposed."
-        )
-        for event in resp.operational_trace:
-            attrs = ", ".join(f"{k}={v}" for k, v in event.safe_attributes.items())
-            st.text(f"{event.event_name} [{event.duration_ms:.1f} ms] {attrs}")
+    if show_trace:
+        with st.expander(f"Execution Trace ({resp.latency_ms:.1f} ms)"):
+            st.caption(
+                "Operational events only (routing, retrieval counts, timings, retries, and "
+                "citation checks). Hidden model reasoning is never exposed."
+            )
+            for event in resp.operational_trace:
+                attrs = ", ".join(f"{k}={v}" for k, v in event.safe_attributes.items())
+                st.text(f"{event.event_name} [{event.duration_ms:.1f} ms] {attrs}")
 
     return clicked_followup
 
@@ -136,7 +162,9 @@ def main() -> None:
             ),
         )
 
-        st.subheader("Privacy")
+        st.subheader("Privacy & Display")
+        show_sources = st.checkbox("Show sources panel", value=False)
+        show_trace = st.checkbox("Show execution trace", value=False)
         log_redact = st.checkbox("Redact content from logs/traces", value=True)
         show_rewrite = st.checkbox("Include rewritten query in trace", value=False)
         persist_sessions = st.checkbox("Persist session history locally", value=False)
@@ -313,7 +341,12 @@ def main() -> None:
             if entry["role"] == "user":
                 st.markdown(entry["content"])
             else:
-                clicked = _render_response(entry["response"], msg_index=idx)
+                clicked = _render_response(
+                    entry["response"],
+                    msg_index=idx,
+                    show_sources=show_sources,
+                    show_trace=show_trace,
+                )
                 if clicked:
                     st.session_state["queued_prompt"] = clicked
                     st.rerun()
@@ -332,7 +365,12 @@ def main() -> None:
                 session_id=st.session_state["session_id"],
                 document_scope=doc_scope,
             )
-            clicked = _render_response(response, msg_index=len(st.session_state["chat_log"]))
+            clicked = _render_response(
+                response,
+                msg_index=len(st.session_state["chat_log"]),
+                show_sources=show_sources,
+                show_trace=show_trace,
+            )
         st.session_state["chat_log"].append({"role": "assistant", "response": response})
         if clicked:
             st.session_state["queued_prompt"] = clicked
