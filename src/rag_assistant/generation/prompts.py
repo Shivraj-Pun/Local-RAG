@@ -80,11 +80,20 @@ def build_generation_user_prompt(
     question: str,
     context_block: str,
     conversation_summary: str = "",
+    overview_mode: bool = False,
 ) -> str:
     parts = [context_block]
     if conversation_summary.strip():
         parts.append(
             f"Recent conversation context (reference only):\n{conversation_summary.strip()}"
+        )
+    if overview_mode:
+        parts.append(
+            "Task: List and summarize the distinct topics, sections, or problems present in "
+            "the supplied sources above. Put the list directly inside the \"answer\" string — "
+            "do NOT add extra JSON keys such as \"topics\" or \"sections\". You MUST include "
+            "every source ID you reference in both the answer (e.g. [S1]) and the "
+            '"source_ids" JSON array (e.g. ["S1", "S2"]).'
         )
     parts.append(f"User question: {question.strip()}")
     parts.append("Respond with valid JSON only.")
@@ -95,8 +104,10 @@ def build_json_repair_prompt(*, invalid_output: str, error_summary: str) -> str:
     return (
         "The previous model response did not conform to the required JSON schema.\n"
         f"Validation error: {error_summary}\n"
-        "Required keys: answer (str), source_ids (list[str]), follow_ups (list[str]), "
+        "Required keys ONLY (remove any extra keys such as topics, notes, or sections): "
+        "answer (str), source_ids (list[str]), follow_ups (list[str]), "
         "abstained (bool), conflict_noted (bool), quotes (dict[str, str]).\n"
+        "Preserve all source_ids from the draft when valid.\n"
         "Invalid output to repair:\n"
         f"{invalid_output[:4000]}\n"
         "Return valid JSON only."

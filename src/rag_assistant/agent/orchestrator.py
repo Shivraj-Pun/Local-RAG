@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from rag_assistant.agent.expansion import build_expanded_query
-from rag_assistant.agent.router import DeterministicRouter
+from rag_assistant.agent.router import DeterministicRouter, is_overview_query
 from rag_assistant.domain.errors import ProviderUnavailableError, StructuredOutputError
 from rag_assistant.domain.models import (
     AgentResponse,
@@ -157,13 +157,32 @@ class RAGAgent:
             else:
                 trace.record("agent.query_rewrite", rewritten=True)
 
-        # Initial retrieval + evidence assessment.
-        best_results, best_assessment = self._retrieve_with_bounded_recovery(
-            search_query=search_query,
-            document_scope=effective_scope,
-            top_k=top_k,
-            trace=trace,
-        )
+        # Overview/topic-listing meta queries sample evenly across all scoped documents
+        # instead of failing lexical-overlap checks on terms like "topics" or "files".
+        overview_mode = is_overview_query(search_query)
+        if overview_mode:
+            best_results = self._retriever.sample_corpus_overview(
+                document_scope=effective_scope,
+                max_chunks=max(top_k or 0, 8),
+                trace=trace,
+            )
+            best_assessment = EvidenceAssessment(
+                is_sufficient=bool(best_results),
+                should_retry=False,
+                reason_category="corpus_overview_sampled" if best_results else "no_candidates",
+                quality_score=1.0 if best_results else 0.0,
+                threshold_calibrated=False,
+                term_overlap=0.0,
+                candidate_count=len(best_results),
+            )
+        else:
+            # Initial retrieval + evidence assessment.
+            best_results, best_assessment = self._retrieve_with_bounded_recovery(
+                search_query=search_query,
+                document_scope=effective_scope,
+                top_k=top_k,
+                trace=trace,
+            )
 
         if not best_results:
             if indexed_chunk_count == 0 and available_document_count > 0:
@@ -218,6 +237,7 @@ class RAGAgent:
             question=search_query,
             context_block=context_block,
             conversation_summary=conversation_summary,
+            overview_mode=overview_mode,
         )
 
         try:

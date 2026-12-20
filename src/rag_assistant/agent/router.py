@@ -28,6 +28,24 @@ _AMBIGUOUS_SINGLE_RE = re.compile(
     r"the\s+report|the\s+previous\s+report)[?.!\s]*$",
     re.IGNORECASE,
 )
+_OVERVIEW_QUERY_RE = re.compile(
+    r"\b(?:topics?|overview|table\s+of\s+contents|outline|"
+    r"(?:summarize|summary\s+of)\s+(?:the\s+|all\s+|my\s+|these\s+)?"
+    r"(?:uploaded\s+|indexed\s+|attached\s+)?(?:files?|documents?|pdfs?|data|corpus)|"
+    r"what\s+(?:is|are)\s+in\s+(?:the\s+|these\s+|all\s+|my\s+)?"
+    r"(?:uploaded\s+|indexed\s+|attached\s+)?(?:files?|documents?|pdfs?|data|corpus)|"
+    r"all\s+(?:topics?|sections?|chapters?|questions?)\s+(?:in|covered|included))\b",
+    re.IGNORECASE,
+)
+
+
+def is_overview_query(query: str) -> bool:
+    """Return True for broad corpus-overview/topic-listing meta queries.
+
+    These queries refer to the collection as a whole (e.g., 'what topics are in the files?')
+    and intentionally lack specific lexical terms from individual chunks.
+    """
+    return bool(_OVERVIEW_QUERY_RE.search(query.strip()))
 
 
 def is_greeting_or_help(query: str) -> bool:

@@ -12,6 +12,7 @@ from rag_assistant.agent import (
     build_expanded_query,
     rewrite_followup_query,
 )
+from rag_assistant.agent.router import is_overview_query
 from rag_assistant.domain import (
     AgentResponseStatus,
     ConversationMessage,
@@ -170,3 +171,23 @@ def test_session_manager_isolation_bounds_persistence_and_id_validation(tmp_path
     reloaded.reset_session("alice")
     assert reloaded.get_history("alice") == []
     assert reloaded.delete_session("bob") is True
+
+
+@pytest.mark.unit
+def test_overview_queries_sample_corpus_while_unanswerable_facts_abstain(tmp_path: Path) -> None:
+    assert is_overview_query("What DSA topics are in the whole data sent") is True
+    assert is_overview_query("topics in files/") is True
+    assert is_overview_query("Summarize the uploaded documents") is True
+    assert is_overview_query("What is the capital city of Iceland?") is False
+    assert is_overview_query("What recipe produces sourdough pizza dough?") is False
+
+    agent, _ = _build_agent(tmp_path)
+    overview = agent.answer(
+        "What topics are in these files?",
+        session_id="s-overview",
+        available_document_count=1,
+    )
+    assert overview.status == AgentResponseStatus.ANSWERED
+    assert overview.citations
+    assert any(e.event_name == "retrieval.overview_sample" for e in overview.operational_trace)
+

@@ -161,6 +161,62 @@ class HybridRetriever:
 
         return results[:final_k]
 
+    def sample_corpus_overview(
+        self,
+        *,
+        document_scope: Sequence[str] | None = None,
+        max_chunks: int = 12,
+        trace: TraceCollector | None = None,
+    ) -> list[RetrievalResult]:
+        """Deterministically sample representative chunks evenly across all scoped documents.
+
+        Used for broad overview/topic-listing queries where standard top-k similarity
+        search would miss documents or fail lexical overlap checks.
+        """
+        if max_chunks <= 0 or self._index_store.chunk_count == 0:
+            return []
+        allowed_ids = self._index_store.allowed_chunk_ids_for_documents(document_scope)
+        if allowed_ids is not None and len(allowed_ids) == 0:
+            return []
+
+        by_doc: dict[str, list[RetrievalResult]] = {}
+        for chunk in self._index_store.all_chunks():
+            if allowed_ids is not None and chunk.chunk_id not in allowed_ids:
+                continue
+            by_doc.setdefault(chunk.document_id, []).append(
+                RetrievalResult(chunk=chunk, retrieval_method="corpus_overview")
+            )
+        if not by_doc:
+            return []
+
+        # Evenly pick evenly-spaced chunks from each document in round-robin order.
+        doc_keys = sorted(by_doc)
+        per_doc_quota = max(1, (max_chunks + len(doc_keys) - 1) // len(doc_keys))
+        sampled_lists: list[list[RetrievalResult]] = []
+        for doc_id in doc_keys:
+            items = by_doc[doc_id]
+            if len(items) <= per_doc_quota:
+                sampled_lists.append(items)
+            else:
+                step = (len(items) - 1) / max(1, per_doc_quota - 1)
+                indices = sorted({round(i * step) for i in range(per_doc_quota)})
+                sampled_lists.append([items[i] for i in indices])
+
+        selected: list[RetrievalResult] = []
+        max_len = max(len(lst) for lst in sampled_lists)
+        for idx in range(max_len):
+            for lst in sampled_lists:
+                if idx < len(lst) and len(selected) < max_chunks:
+                    selected.append(lst[idx])
+
+        if trace is not None:
+            trace.record(
+                "retrieval.overview_sample",
+                document_count=len(doc_keys),
+                chunk_count=len(selected),
+            )
+        return selected
+
     def _run_dense(
         self, query: str, top_k: int, allowed_ids: set[str] | None
     ) -> list[tuple[str, float]]:
