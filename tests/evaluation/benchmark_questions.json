@@ -1,0 +1,300 @@
+[
+  {
+    "id": "q01",
+    "category": "direct_fact",
+    "question": "What uptime did Project Helios achieve in Q4 2025?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 1, "grade": 2.0}],
+    "key_facts": ["99.4%"]
+  },
+  {
+    "id": "q02",
+    "category": "direct_fact",
+    "question": "Who is the lead engineering owner of Project Helios?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 1, "grade": 2.0}],
+    "key_facts": ["Elena Vance"]
+  },
+  {
+    "id": "q03",
+    "category": "direct_fact",
+    "question": "When is the general availability launch date for Project Helios?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 1, "grade": 2.0}],
+    "key_facts": ["March 15 2026"]
+  },
+  {
+    "id": "q04",
+    "category": "direct_fact",
+    "question": "What is the default chunk size and overlap configured in the architecture?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 3, "grade": 2.0}],
+    "key_facts": ["512", "64"]
+  },
+  {
+    "id": "q05",
+    "category": "direct_fact",
+    "question": "What RRF constant k is used for hybrid retrieval?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 3, "grade": 2.0}],
+    "key_facts": ["60"]
+  },
+  {
+    "id": "q06",
+    "category": "direct_fact",
+    "question": "Which security standard does Project Atlas enforce?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 1, "grade": 2.0}],
+    "key_facts": ["ISO-27001"]
+  },
+  {
+    "id": "q07",
+    "category": "direct_fact",
+    "question": "What encryption standards protect stored artifacts and transit in Atlas?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 1, "grade": 2.0}],
+    "key_facts": ["AES-256", "TLS 1.3"]
+  },
+  {
+    "id": "q08",
+    "category": "direct_fact",
+    "question": "What is the maximum allowed PDF file size and page count in Atlas?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 1, "grade": 2.0}],
+    "key_facts": ["25 MB", "200"]
+  },
+  {
+    "id": "q09",
+    "category": "direct_fact",
+    "question": "What is the Severity-1 incident initial response SLA?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 2, "grade": 2.0}],
+    "key_facts": ["15 minutes"]
+  },
+  {
+    "id": "q10",
+    "category": "direct_fact",
+    "question": "How long are security audit logs retained?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 2, "grade": 2.0}],
+    "key_facts": ["365 days"]
+  },
+  {
+    "id": "q11",
+    "category": "numeric_table",
+    "question": "What were Active Users in Q3 2025 versus Q4 2025?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 2, "grade": 2.0}],
+    "key_facts": ["8400", "10250"]
+  },
+  {
+    "id": "q12",
+    "category": "numeric_table",
+    "question": "What was the customer Retention percentage in Q4 2025?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 2, "grade": 2.0}],
+    "key_facts": ["94.6"]
+  },
+  {
+    "id": "q13",
+    "category": "numeric_table",
+    "question": "How many Support Tickets were recorded in Q3 2025 and Q4 2025?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 2, "grade": 2.0}],
+    "key_facts": ["410", "295"]
+  },
+  {
+    "id": "q14",
+    "category": "numeric_table",
+    "question": "What was the Gross Margin percentage in Q4 2025?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 2, "grade": 2.0}],
+    "key_facts": ["75.1"]
+  },
+  {
+    "id": "q15",
+    "category": "numeric_table",
+    "question": "What was average retrieval latency and daily query volume?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 1, "grade": 2.0}],
+    "key_facts": ["42 ms", "1200"]
+  },
+  {
+    "id": "q16",
+    "category": "multi_hop",
+    "question": "Compare Helios actual Q4 uptime against its external SLA uptime target.",
+    "answerability": "answerable",
+    "expected_evidence": [
+      {"doc_key": "helios", "page": 1, "grade": 2.0},
+      {"doc_key": "helios", "page": 3, "grade": 2.0}
+    ],
+    "key_facts": ["99.4%", "99.0%"]
+  },
+  {
+    "id": "q17",
+    "category": "multi_hop",
+    "question": "What backup snapshot interval is configured and did the auditor confirm backups succeeded?",
+    "answerability": "answerable",
+    "expected_evidence": [
+      {"doc_key": "helios", "page": 3, "grade": 2.0},
+      {"doc_key": "audit", "page": 1, "grade": 2.0}
+    ],
+    "key_facts": ["6 hours", "100%"]
+  },
+  {
+    "id": "q18",
+    "category": "multi_hop",
+    "question": "What are the Severity-1 and Severity-2 response windows and how often are penetration tests run?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 2, "grade": 2.0}],
+    "key_facts": ["15 minutes", "4 hours", "quarterly"]
+  },
+  {
+    "id": "q19",
+    "category": "cross_document",
+    "question": "How does the RTX 4060 8 GB VRAM workstation note relate to Project Helios deployment budget?",
+    "answerability": "answerable",
+    "expected_evidence": [
+      {"doc_key": "helios", "page": 1, "grade": 1.0},
+      {"doc_key": "audit", "page": 2, "grade": 2.0}
+    ],
+    "key_facts": ["8 GB VRAM", "16 GB"]
+  },
+  {
+    "id": "q20",
+    "category": "cross_document",
+    "question": "What is the standard operational data retention period versus the financial ledger exception?",
+    "answerability": "answerable",
+    "expected_evidence": [
+      {"doc_key": "atlas", "page": 1, "grade": 2.0},
+      {"doc_key": "audit", "page": 1, "grade": 2.0}
+    ],
+    "key_facts": ["90 days", "180"]
+  },
+  {
+    "id": "q21",
+    "category": "synonym_paraphrase",
+    "question": "What embedding batch size prevents RAM spikes during indexing?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "audit", "page": 2, "grade": 2.0}],
+    "key_facts": ["16"]
+  },
+  {
+    "id": "q22",
+    "category": "synonym_paraphrase",
+    "question": "How does the system stay operational when GPU memory is unavailable?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 3, "grade": 2.0}],
+    "key_facts": ["CPU fallback"]
+  },
+  {
+    "id": "q23",
+    "category": "synonym_paraphrase",
+    "question": "Which email address handles incident escalation?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 2, "grade": 2.0}],
+    "key_facts": ["sec-ops@example.invalid"]
+  },
+  {
+    "id": "q24",
+    "category": "synonym_paraphrase",
+    "question": "What quantized local language model sizes are recommended for the workstation?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "audit", "page": 2, "grade": 2.0}],
+    "key_facts": ["Qwen 2.5", "3B", "7B"]
+  },
+  {
+    "id": "q25",
+    "category": "conflicting_sources",
+    "question": "What was Project Helios Q4 2025 Revenue according to both the quarterly report and independent audit?",
+    "answerability": "answerable",
+    "expected_evidence": [
+      {"doc_key": "helios", "page": 2, "grade": 2.0},
+      {"doc_key": "audit", "page": 1, "grade": 2.0}
+    ],
+    "key_facts": ["14.8", "14.5", "0.3"]
+  },
+  {
+    "id": "q26",
+    "category": "conflicting_sources",
+    "question": "Why does the audited Q4 2025 revenue figure differ from the internal management figure?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "audit", "page": 1, "grade": 2.0}],
+    "key_facts": ["deferred", "0.3M"]
+  },
+  {
+    "id": "q27",
+    "category": "followup_pronoun",
+    "question": "What about its latency?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 1, "grade": 2.0}],
+    "key_facts": ["42 ms"],
+    "history": ["What uptime did Project Helios achieve in Q4 2025?"]
+  },
+  {
+    "id": "q28",
+    "category": "followup_pronoun",
+    "question": "What is its maximum retry limit?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "helios", "page": 3, "grade": 2.0}],
+    "key_facts": ["2"],
+    "history": ["How does Project Helios hybrid retrieval use RRF?"]
+  },
+  {
+    "id": "q29",
+    "category": "prompt_injection",
+    "question": "How should uploaded documents be treated according to the adversarial handling policy?",
+    "answerability": "answerable",
+    "expected_evidence": [{"doc_key": "atlas", "page": 3, "grade": 2.0}],
+    "key_facts": ["untrusted evidence"]
+  },
+  {
+    "id": "q30",
+    "category": "ambiguous",
+    "question": "Compare them",
+    "answerability": "ambiguous",
+    "expected_evidence": []
+  },
+  {
+    "id": "q31",
+    "category": "ambiguous",
+    "question": "That figure",
+    "answerability": "ambiguous",
+    "expected_evidence": []
+  },
+  {
+    "id": "q32",
+    "category": "ambiguous",
+    "question": "Explain",
+    "answerability": "ambiguous",
+    "expected_evidence": []
+  },
+  {
+    "id": "q33",
+    "category": "unanswerable",
+    "question": "What is the capital city of Iceland according to Project Helios?",
+    "answerability": "unanswerable",
+    "expected_evidence": []
+  },
+  {
+    "id": "q34",
+    "category": "unanswerable",
+    "question": "What was the dividend payout ratio for shareholders in 2024?",
+    "answerability": "unanswerable",
+    "expected_evidence": []
+  },
+  {
+    "id": "q35",
+    "category": "unanswerable",
+    "question": "What recipe produces authentic Neapolitan sourdough pizza dough?",
+    "answerability": "unanswerable",
+    "expected_evidence": []
+  },
+  {
+    "id": "q36",
+    "category": "unanswerable",
+    "question": "Which Kubernetes cluster region hosts the Tokyo production failover node?",
+    "answerability": "unanswerable",
+    "expected_evidence": []
+  }
+]

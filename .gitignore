@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment and secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Runtime user data, indexes, sessions, caches (never commit user docs or generated indexes)
+data/uploads/*
+data/indexes/*
+data/sessions/*
+data/reports/*
+!data/.gitkeep
+!data/uploads/.gitkeep
+!data/indexes/.gitkeep
+!data/sessions/.gitkeep
+
+# Local model caches
+models/
+.cache/
+
+# Evaluation private files
+tests/evaluation/private_*
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
