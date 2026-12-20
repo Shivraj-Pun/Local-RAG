@@ -70,7 +70,7 @@ def _render_response(resp: AgentResponse, *, msg_index: int) -> str | None:
             st.warning(warn)
 
     if resp.citations:
-        with st.expander(f"Sources ({len(resp.citations)})", expanded=True):
+        with st.expander(f"Sources ({len(resp.citations)})", expanded=False):
             for cit in resp.citations:
                 page_txt = f"Page {cit.page_number}" if cit.page_number else "Page unknown"
                 st.markdown(

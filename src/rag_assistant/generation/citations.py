@@ -9,7 +9,18 @@ from dataclasses import dataclass
 from rag_assistant.domain.models import GroundedAnswerDraft, RetrievalResult, SourceCitation
 
 _INLINE_TAG_RE = re.compile(r"\[(S\d+)\]")
+_GROUPED_TAG_RE = re.compile(r"\[(S\d+(?:\s*,\s*S\d+)+)\]")
 _WHITESPACE_RE = re.compile(r"\s+")
+
+
+def normalize_inline_citations(text: str) -> str:
+    """Expand grouped tags like ``[S1, S2]`` into ``[S1] [S2]`` consistently."""
+
+    def _expand(match: re.Match[str]) -> str:
+        ids = [part.strip().upper() for part in match.group(1).split(",")]
+        return " ".join(f"[{sid}]" for sid in ids if sid)
+
+    return _GROUPED_TAG_RE.sub(_expand, text)
 
 
 @dataclass(frozen=True)
@@ -71,6 +82,7 @@ def validate_citations(
     - Removes dangling ``[S#]`` tags from the answer text.
     - Constructs ``SourceCitation`` objects exclusively from trusted chunk/document metadata.
     """
+    normalized_answer = normalize_inline_citations(draft.answer)
     proposed_ids: list[str] = []
     seen_proposed: set[str] = set()
     for sid in draft.source_ids:
@@ -78,7 +90,7 @@ def validate_citations(
         if norm and norm not in seen_proposed:
             seen_proposed.add(norm)
             proposed_ids.append(norm)
-    for inline in _INLINE_TAG_RE.findall(draft.answer):
+    for inline in _INLINE_TAG_RE.findall(normalized_answer):
         norm = inline.upper()
         if norm not in seen_proposed:
             seen_proposed.add(norm)
@@ -123,8 +135,8 @@ def validate_citations(
         tag_id = match.group(1).upper()
         return f"[{tag_id}]" if tag_id in valid_id_set else ""
 
-    cleaned_answer = _INLINE_TAG_RE.sub(_filter_tag, draft.answer)
-    cleaned_answer = re.sub(r" {2,}", " ", cleaned_answer).strip()
+    cleaned_answer = _INLINE_TAG_RE.sub(_filter_tag, normalized_answer)
+    cleaned_answer = re.sub(r"[ \t]{2,}", " ", cleaned_answer).strip()
 
     follow_ups = validate_follow_ups(
         draft.follow_ups,

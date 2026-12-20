@@ -8,6 +8,7 @@ import pytest
 
 from rag_assistant.agent import (
     DeterministicRouter,
+    LLMRouter,
     RAGAgent,
     build_expanded_query,
     rewrite_followup_query,
@@ -20,6 +21,7 @@ from rag_assistant.domain import (
     ExtractedPage,
     IngestionStatus,
     PageDiagnostics,
+    RetrievalResult,
     RouteAction,
     SessionError,
 )
@@ -190,4 +192,59 @@ def test_overview_queries_sample_corpus_while_unanswerable_facts_abstain(tmp_pat
     assert overview.status == AgentResponseStatus.ANSWERED
     assert overview.citations
     assert any(e.event_name == "retrieval.overview_sample" for e in overview.operational_trace)
+
+
+@pytest.mark.unit
+def test_llm_router_parses_natural_language_and_falls_back_safely() -> None:
+    good_llm = MockLLMProvider(
+        handler=lambda _s, _u, _j: (
+            '{"action": "search", "rewritten_query": "main concepts for coding interview", '
+            '"clarification_question": null, "reason_category": "llm_overview", '
+            '"is_overview": true}'
+        )
+    )
+    router = LLMRouter(llm=good_llm)
+    decision = router.route(
+        "Walk me through what I should revise before my interview",
+        available_document_count=3,
+    )
+    assert decision.action == RouteAction.SEARCH
+    assert decision.is_overview is True
+    assert decision.rewritten_query == "main concepts for coding interview"
+
+    # Malformed LLM output falls back cleanly to DeterministicRouter.
+    bad_llm = MockLLMProvider(handler=lambda _s, _u, _j: "{not valid json")
+    fallback_decision = LLMRouter(llm=bad_llm).route("Hello!", available_document_count=3)
+    assert fallback_decision.action == RouteAction.CHAT
+
+    # Unreachable LLM falls back cleanly without crashing.
+    offline_llm = MockLLMProvider(available=False)
+    offline_decision = LLMRouter(llm=offline_llm).route(
+        "What is the latency in Q4?", available_document_count=1
+    )
+    assert offline_decision.action == RouteAction.SEARCH
+
+
+@pytest.mark.unit
+def test_semantic_passthrough_allows_zero_overlap_when_enabled() -> None:
+    from rag_assistant.domain import ChunkRecord
+
+    chunk = ChunkRecord(
+        chunk_id="doc-1:p1:c0",
+        document_id="doc-1",
+        page_number=1,
+        chunk_index=0,
+        text="Use BFS or Dijkstra for shortest paths.",
+        token_count=8,
+    )
+    results = [RetrievalResult(chunk=chunk, dense_rank=1, dense_score=0.62)]
+
+    strict_assessor = EvidenceAssessor(min_term_overlap=0.35, allow_semantic_passthrough=False)
+    assert strict_assessor.assess("minimum distance routing", results).is_sufficient is False
+
+    semantic_assessor = EvidenceAssessor(min_term_overlap=0.35, allow_semantic_passthrough=True)
+    assessed = semantic_assessor.assess("minimum distance routing", results)
+    assert assessed.is_sufficient is True
+    assert assessed.reason_category == "semantic_passthrough"
+
 

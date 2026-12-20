@@ -168,6 +168,7 @@ class RouteDecision(BaseModel):
     rewritten_query: str | None = Field(default=None, max_length=500)
     clarification_question: str | None = Field(default=None, max_length=400)
     reason_category: str = Field(default="model_routed", max_length=80)
+    is_overview: bool = False
 
 
 class GroundedAnswerDraft(BaseModel):

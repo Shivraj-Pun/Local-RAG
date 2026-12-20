@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from rag_assistant.domain.errors import ProviderUnavailableError, StructuredOutputError
 from rag_assistant.domain.models import ConversationMessage, RouteAction, RouteDecision
+from rag_assistant.domain.protocols import LLMProvider
+from rag_assistant.generation.parser import parse_strict_json
 from rag_assistant.indexing.tokenization import content_terms
 
 _GREETING_RE = re.compile(
@@ -29,11 +32,13 @@ _AMBIGUOUS_SINGLE_RE = re.compile(
     re.IGNORECASE,
 )
 _OVERVIEW_QUERY_RE = re.compile(
-    r"\b(?:topics?|overview|table\s+of\s+contents|outline|"
+    r"\b(?:topics?|overview|gist|table\s+of\s+contents|outline|main\s+concepts?|"
+    r"key\s+concepts?|what\s+(?:should\s+i|to)\s+(?:study|revise|learn)|"
+    r"walk\s+me\s+through|"
     r"(?:summarize|summary\s+of)\s+(?:the\s+|all\s+|my\s+|these\s+)?"
-    r"(?:uploaded\s+|indexed\s+|attached\s+)?(?:files?|documents?|pdfs?|data|corpus)|"
+    r"(?:uploaded\s+|indexed\s+|attached\s+)?(?:files?|documents?|pdfs?|data|corpus|part\s*\d+)|"
     r"what\s+(?:is|are)\s+in\s+(?:the\s+|these\s+|all\s+|my\s+)?"
-    r"(?:uploaded\s+|indexed\s+|attached\s+)?(?:files?|documents?|pdfs?|data|corpus)|"
+    r"(?:uploaded\s+|indexed\s+|attached\s+)?(?:files?|documents?|pdfs?|data|corpus|part\s*\d+)|"
     r"all\s+(?:topics?|sections?|chapters?|questions?)\s+(?:in|covered|included))\b",
     re.IGNORECASE,
 )
@@ -192,4 +197,105 @@ class DeterministicRouter:
             action=RouteAction.SEARCH,
             rewritten_query=rewritten if was_rewritten else cleaned,
             reason_category="followup_rewritten" if was_rewritten else "direct_search",
+            is_overview=is_overview_query(cleaned),
         )
+
+
+_LLM_ROUTER_SYSTEM_PROMPT = """You are a query router and rewriter for a local PDF RAG assistant.
+Given the latest message, recent history, and document count, return ONLY valid JSON:
+{
+  "action": "chat" | "clarify" | "search",
+  "rewritten_query": "standalone search query resolving pronouns/typos without inventing facts",
+  "clarification_question": null,
+  "reason_category": "short_snake_case_label",
+  "is_overview": false
+}
+Rules:
+- Use "chat" ONLY for pure greetings, thanks, or questions about how the app works.
+- Use "clarify" ONLY when the query is genuinely unresolvable even with history (e.g. bare
+  "compare them").
+- Use "search" for ALL document-related questions, including informal/typo-heavy phrasing,
+  paraphrases, specific problem/section lookups, comparisons, and broad summaries.
+- Set "is_overview": true whenever the user asks about the whole collection, main concepts, themes,
+  topics, gist, outline, study guide, revision list, summary, or list of sections/questions across
+  the uploaded documents (examples: "walk me through what to study", "give me the gist of part 2",
+  "list the DSA topics", "summarize the PDFs").
+- Do NOT answer the factual question. Output ONLY JSON with those exact 5 keys."""
+
+
+class LLMRouter:
+    """Natural-language LLM router/rewriter with deterministic safe fallback (FR-03, FR-04)."""
+
+    def __init__(
+        self,
+        *,
+        llm: LLMProvider,
+        fallback: DeterministicRouter | None = None,
+    ) -> None:
+        self._llm = llm
+        self._fallback = fallback or DeterministicRouter()
+
+    def route(
+        self,
+        query: str,
+        *,
+        history: Sequence[ConversationMessage] = (),
+        available_document_count: int = 0,
+        document_scope: Sequence[str] | None = None,
+    ) -> RouteDecision:
+        cleaned = query.strip()
+        if not cleaned or is_greeting_or_help(cleaned):
+            # Keep trivial empty/greeting checks instant with zero LLM overhead.
+            return self._fallback.route(
+                query,
+                history=history,
+                available_document_count=available_document_count,
+                document_scope=document_scope,
+            )
+
+        history_lines = "\n".join(
+            f"{m.role}: {m.content[:240]}" for m in history[-4:]
+        ) or "(none)"
+        user_prompt = (
+            f"Indexed document count: {available_document_count}\n"
+            f"Document scope restricted: {bool(document_scope)}\n"
+            f"Recent history:\n{history_lines}\n\n"
+            f"Latest user message: {cleaned}\n\n"
+            "Return ONLY valid JSON."
+        )
+        try:
+            raw = self._llm.generate(
+                system_prompt=_LLM_ROUTER_SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                json_mode=True,
+                temperature=0.0,
+                max_tokens=200,
+            )
+            decision = parse_strict_json(raw, RouteDecision)
+        except (ProviderUnavailableError, StructuredOutputError):
+            return self._fallback.route(
+                query,
+                history=history,
+                available_document_count=available_document_count,
+                document_scope=document_scope,
+            )
+
+        # Ensure search always carries a non-empty query; preserve overview fallback check.
+        if decision.action == RouteAction.SEARCH:
+            rewritten = (decision.rewritten_query or cleaned).strip()[:500]
+            is_ov = decision.is_overview or is_overview_query(cleaned)
+            return decision.model_copy(
+                update={
+                    "rewritten_query": rewritten,
+                    "is_overview": is_ov,
+                    "reason_category": decision.reason_category or "llm_routed",
+                }
+            )
+        if decision.action == RouteAction.CLARIFY and not decision.clarification_question:
+            return self._fallback.route(
+                query,
+                history=history,
+                available_document_count=available_document_count,
+                document_scope=document_scope,
+            )
+        return decision

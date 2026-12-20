@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rag_assistant.agent.orchestrator import RAGAgent
+from rag_assistant.agent.router import DeterministicRouter, LLMRouter
 from rag_assistant.config.settings import AppSettings
 from rag_assistant.domain.errors import IndexCorruptError, IndexIncompatibleError
 from rag_assistant.domain.models import AgentResponse, DocumentRecord, IngestionStatus
@@ -116,9 +117,13 @@ class RAGApplicationService:
             rerank_top_k=settings.rerank_top_k,
             final_top_k=settings.final_top_k,
         )
+        allow_semantic = (
+            self._embedder.provider_name != "mock" and self._llm.provider_name != "mock"
+        )
         self._assessor = EvidenceAssessor(
             min_term_overlap=settings.min_evidence_term_overlap,
             calibration=calibration,
+            allow_semantic_passthrough=allow_semantic,
         )
         self._sessions = SessionManager(
             sessions_dir=settings.sessions_dir,
@@ -126,11 +131,17 @@ class RAGApplicationService:
             max_history_tokens=settings.session_max_history_tokens,
             persist=settings.persist_sessions,
         )
+        router = (
+            LLMRouter(llm=self._llm)
+            if self._llm.provider_name != "mock"
+            else DeterministicRouter()
+        )
         self._agent = RAGAgent(
             retriever=self._retriever,
             evidence_assessor=self._assessor,
             llm=self._llm,
             session_manager=self._sessions,
+            router=router,
             max_query_retries=settings.max_query_retries,
             max_context_tokens=settings.max_context_tokens,
             max_follow_ups=settings.max_follow_ups,
@@ -272,6 +283,28 @@ class RAGApplicationService:
             self._index_store.delete_documents([document_id])
         return deleted
 
+    @staticmethod
+    def _infer_document_scope(
+        query: str, documents: Sequence[DocumentRecord]
+    ) -> list[str] | None:
+        """Infer document scope when a query explicitly names document(s) like 'part 2'."""
+        lower_q = query.lower()
+        import re
+
+        matched: list[str] = []
+        for doc in documents:
+            stem = Path(doc.display_name).stem.lower()
+            if stem and stem in lower_q:
+                matched.append(doc.document_id)
+                continue
+            part_match = re.search(r"\bpart\s*\d+\b", stem)
+            if part_match:
+                token = part_match.group(0)
+                pattern = r"\b" + re.escape(token).replace(r"\ ", r"\s*") + r"\b"
+                if re.search(pattern, lower_q):
+                    matched.append(doc.document_id)
+        return matched or None
+
     def ask(
         self,
         query: str,
@@ -280,12 +313,18 @@ class RAGApplicationService:
         document_scope: Sequence[str] | None = None,
         top_k: int | None = None,
     ) -> AgentResponse:
+        docs = self._ingestion.list_documents()
+        effective_scope = (
+            list(document_scope)
+            if document_scope is not None
+            else self._infer_document_scope(query, docs)
+        )
         return self._agent.answer(
             query,
             session_id=session_id,
-            document_scope=document_scope,
+            document_scope=effective_scope,
             top_k=top_k,
-            available_document_count=len(self._ingestion.list_documents()),
+            available_document_count=len(docs),
             indexed_chunk_count=self._index_store.chunk_count,
         )
 

@@ -3,29 +3,46 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Protocol
 
-from rag_assistant.agent.expansion import build_expanded_query
+from rag_assistant.agent.expansion import build_expanded_query, expand_query_with_llm
 from rag_assistant.agent.router import DeterministicRouter, is_overview_query
 from rag_assistant.domain.errors import ProviderUnavailableError, StructuredOutputError
 from rag_assistant.domain.models import (
     AgentResponse,
     AgentResponseStatus,
+    ConversationMessage,
     EvidenceAssessment,
+    GroundedAnswerDraft,
     RetrievalResult,
     RouteAction,
+    RouteDecision,
 )
 from rag_assistant.domain.protocols import LLMProvider
 from rag_assistant.generation.citations import validate_citations
 from rag_assistant.generation.parser import parse_answer_with_single_repair
 from rag_assistant.generation.prompts import (
     GROUNDED_ANSWER_SYSTEM_PROMPT,
+    NATURAL_MARKDOWN_SYSTEM_PROMPT,
     build_context_block,
     build_generation_user_prompt,
+    build_natural_user_prompt,
 )
 from rag_assistant.observability.tracing import TraceCollector
 from rag_assistant.retrieval.evidence import EvidenceAssessor
 from rag_assistant.retrieval.service import HybridRetriever
 from rag_assistant.sessions.manager import SessionManager
+
+
+class _RouterProtocol(Protocol):
+    def route(
+        self,
+        query: str,
+        *,
+        history: Sequence[ConversationMessage] = (),
+        available_document_count: int = 0,
+        document_scope: Sequence[str] | None = None,
+    ) -> RouteDecision: ...
 
 _CHAT_HELP_ANSWER = (
     "I am your local-first document research assistant. Upload PDFs, build the index, "
@@ -60,7 +77,7 @@ class RAGAgent:
         evidence_assessor: EvidenceAssessor,
         llm: LLMProvider,
         session_manager: SessionManager,
-        router: DeterministicRouter | None = None,
+        router: _RouterProtocol | None = None,
         max_query_retries: int = 1,
         max_context_tokens: int = 3000,
         max_follow_ups: int = 3,
@@ -159,7 +176,7 @@ class RAGAgent:
 
         # Overview/topic-listing meta queries sample evenly across all scoped documents
         # instead of failing lexical-overlap checks on terms like "topics" or "files".
-        overview_mode = is_overview_query(search_query)
+        overview_mode = decision.is_overview or is_overview_query(search_query)
         if overview_mode:
             best_results = self._retriever.sample_corpus_overview(
                 document_scope=effective_scope,
@@ -233,23 +250,35 @@ class RAGAgent:
         conversation_summary = "\n".join(
             f"{m.role}: {m.content[:240]}" for m in history[-4:]
         )
-        user_prompt = build_generation_user_prompt(
-            question=search_query,
-            context_block=context_block,
-            conversation_summary=conversation_summary,
-            overview_mode=overview_mode,
-        )
+        use_natural_markdown = self._llm.provider_name != "mock"
+        if use_natural_markdown:
+            sys_prompt = NATURAL_MARKDOWN_SYSTEM_PROMPT
+            user_prompt = build_natural_user_prompt(
+                question=search_query,
+                context_block=context_block,
+                conversation_summary=conversation_summary,
+                overview_mode=overview_mode,
+            )
+        else:
+            sys_prompt = GROUNDED_ANSWER_SYSTEM_PROMPT
+            user_prompt = build_generation_user_prompt(
+                question=search_query,
+                context_block=context_block,
+                conversation_summary=conversation_summary,
+                overview_mode=overview_mode,
+            )
 
         try:
             with trace.stage("generation.llm", model=self._llm.model_name) as gen_attrs:
                 raw_output = self._llm.generate(
-                    system_prompt=GROUNDED_ANSWER_SYSTEM_PROMPT,
+                    system_prompt=sys_prompt,
                     user_prompt=user_prompt,
-                    json_mode=True,
+                    json_mode=not use_natural_markdown,
                     temperature=self._llm_temperature,
                     max_tokens=self._llm_max_tokens,
                 )
                 gen_attrs["provider"] = self._llm.provider_name
+                gen_attrs["mode"] = "markdown" if use_natural_markdown else "json"
         except ProviderUnavailableError as exc:
             trace.record("generation.error", error_code=exc.error_code)
             return AgentResponse(
@@ -261,21 +290,36 @@ class RAGAgent:
                 session_id=session_id,
             )
 
-        try:
-            draft, repair_used = parse_answer_with_single_repair(
-                raw_output, llm=self._llm, max_repair_attempts=1
+        if use_natural_markdown:
+            cleaned_raw = raw_output.strip()
+            is_abstain = (
+                not cleaned_raw
+                or cleaned_raw.upper() == "NO_EVIDENCE"
+                or cleaned_raw.upper().startswith("NO_EVIDENCE")
             )
-            trace.record("generation.parse", repair_used=repair_used)
-        except (StructuredOutputError, ProviderUnavailableError) as exc:
-            trace.record("generation.parse_failed", error_code=exc.error_code)
-            return AgentResponse(
-                answer=exc.safe_message,
-                status=AgentResponseStatus.ERROR,
-                error_code=exc.error_code,
-                operational_trace=trace.events,
-                latency_ms=trace.total_latency_ms,
-                session_id=session_id,
+            draft = GroundedAnswerDraft(
+                answer=cleaned_raw[:8000] if not is_abstain else _ABSTENTION_ANSWER,
+                source_ids=[],
+                follow_ups=[],
+                abstained=is_abstain,
             )
+            trace.record("generation.parse", mode="markdown", abstained=is_abstain)
+        else:
+            try:
+                draft, repair_used = parse_answer_with_single_repair(
+                    raw_output, llm=self._llm, max_repair_attempts=1
+                )
+                trace.record("generation.parse", repair_used=repair_used)
+            except (StructuredOutputError, ProviderUnavailableError) as exc:
+                trace.record("generation.parse_failed", error_code=exc.error_code)
+                return AgentResponse(
+                    answer=exc.safe_message,
+                    status=AgentResponseStatus.ERROR,
+                    error_code=exc.error_code,
+                    operational_trace=trace.events,
+                    latency_ms=trace.total_latency_ms,
+                    session_id=session_id,
+                )
 
         allowed_docs = set(effective_scope) if effective_scope is not None else None
         validated = validate_citations(
@@ -359,7 +403,11 @@ class RAGAgent:
             return best_results, best_assessment
 
         for attempt in range(self._max_query_retries):
-            expanded = build_expanded_query(search_query, attempt_index=attempt)
+            expanded = (
+                expand_query_with_llm(search_query, llm=self._llm, attempt_index=attempt)
+                if self._llm.provider_name != "mock"
+                else build_expanded_query(search_query, attempt_index=attempt)
+            )
             if not expanded:
                 trace.record("retrieval.retry_skipped", attempt=attempt + 1, reason="no_expansion")
                 break

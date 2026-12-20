@@ -48,9 +48,11 @@ class EvidenceAssessor:
         *,
         min_term_overlap: float = 0.35,
         calibration: CalibrationMetadata | None = None,
+        allow_semantic_passthrough: bool = False,
     ) -> None:
         self._min_term_overlap = min_term_overlap
         self._calibration = calibration
+        self._allow_semantic_passthrough = allow_semantic_passthrough
 
     @property
     def is_calibrated(self) -> bool:
@@ -121,6 +123,12 @@ class EvidenceAssessor:
         elif has_sparse_match and len(q_terms) <= 2:
             is_sufficient = True
             reason = "sparse_short_query_match"
+        elif self._allow_semantic_passthrough and top_dense is not None and top_dense > 0.0:
+            # When real neural embeddings AND a live grounded LLM are active, do not
+            # drop valid paraphrases/synonyms on zero lexical overlap — let the grounded
+            # LLM verify evidence and abstain if unsupported.
+            is_sufficient = True
+            reason = "semantic_passthrough"
         else:
             is_sufficient = False
             reason = "weak_lexical_coverage"
