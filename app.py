@@ -104,6 +104,8 @@ def main() -> None:
         st.session_state["chat_log"] = []
     if "queued_prompt" not in st.session_state:
         st.session_state["queued_prompt"] = None
+    if "flash_messages" not in st.session_state:
+        st.session_state["flash_messages"] = []
 
     with st.sidebar:
         st.header("Settings")
@@ -159,12 +161,25 @@ def main() -> None:
                 "for offline testing."
             )
 
+        if st.session_state["flash_messages"]:
+            for level, text in st.session_state["flash_messages"]:
+                if level == "error":
+                    st.error(text)
+                elif level == "warning":
+                    st.warning(text)
+                elif level == "info":
+                    st.info(text)
+                else:
+                    st.success(text)
+            st.session_state["flash_messages"] = []
+
         st.divider()
         st.subheader("Document Upload")
         uploaded_files = st.file_uploader(
             "Upload PDF files", type=["pdf"], accept_multiple_files=True
         )
         if uploaded_files and st.button("Ingest & Index Uploads", type="primary"):
+            messages: list[tuple[str, str]] = []
             with st.spinner("Ingesting and indexing documents..."):
                 for uploaded in uploaded_files:
                     try:
@@ -174,24 +189,36 @@ def main() -> None:
                             declared_mime=uploaded.type or "application/pdf",
                         )
                         if outcome.is_duplicate:
-                            st.info(f"Duplicate skipped: {outcome.record.display_name}")
+                            messages.append(
+                                ("info", f"Duplicate skipped: {outcome.record.display_name}")
+                            )
                         elif outcome.record.ingestion_status == IngestionStatus.PARTIAL_OCR_NEEDED:
-                            st.warning(
-                                f"{outcome.record.display_name}: OCR needed for pages "
-                                f"{outcome.record.scanned_pages}"
+                            messages.append(
+                                (
+                                    "warning",
+                                    f"{outcome.record.display_name}: OCR needed for pages "
+                                    f"{outcome.record.scanned_pages}",
+                                )
                             )
                         else:
-                            st.success(f"Ingested: {outcome.record.display_name}")
+                            messages.append(
+                                ("success", f"Ingested: {outcome.record.display_name}")
+                            )
                     except RAGError as exc:
-                        st.error(f"{uploaded.name}: {exc.safe_message}")
+                        messages.append(("error", f"{uploaded.name}: {exc.safe_message}"))
                 try:
                     summary = service.build_or_update_index()
-                    st.success(
-                        f"Index ready: {summary.chunk_count} chunks "
-                        f"({summary.embedded_chunks} embedded, {summary.reused_chunks} reused)."
+                    messages.append(
+                        (
+                            "success",
+                            f"Index ready: {summary.chunk_count} chunks "
+                            f"({summary.embedded_chunks} embedded, "
+                            f"{summary.reused_chunks} reused).",
+                        )
                     )
                 except RAGError as exc:
-                    st.error(f"Indexing failed: {exc.safe_message}")
+                    messages.append(("error", f"Indexing failed: {exc.safe_message}"))
+            st.session_state["flash_messages"] = messages
             st.rerun()
 
         if st.button("Rebuild Index from Scratch"):
@@ -203,17 +230,38 @@ def main() -> None:
                     st.error(exc.safe_message)
 
         docs = service.list_documents()
+        unindexed_count = sum(
+            1 for d in docs if d.ingestion_status != IngestionStatus.INDEXED
+        )
         st.divider()
         st.subheader("Document Library")
         scope_options: dict[str, str] = {}
         if not docs:
             st.caption("No documents uploaded yet.")
+        elif unindexed_count > 0:
+            st.warning(
+                f"{unindexed_count} document(s) not yet indexed. Check embedding provider "
+                "and click **Rebuild Index from Scratch**."
+            )
         for doc in docs:
             scope_options[f"{doc.display_name} ({doc.page_count}p)"] = doc.document_id
             col_a, col_b = st.columns([4, 1])
-            col_a.write(
-                f"**{doc.display_name}**  \n{doc.page_count}p · `{doc.ingestion_status.value}`"
+            details = (
+                f"**{doc.display_name}**  \n"
+                f"{doc.page_count}p · `{doc.ingestion_status.value}`"
             )
+            col_a.write(details)
+            notes: list[str] = []
+            if doc.scanned_pages:
+                pages_str = ", ".join(str(p) for p in doc.scanned_pages[:8])
+                if len(doc.scanned_pages) > 8:
+                    pages_str += ", ..."
+                notes.append(f"OCR needed: p{pages_str}")
+            if doc.blank_pages:
+                blank_str = ", ".join(str(p) for p in doc.blank_pages[:6])
+                notes.append(f"Blank: p{blank_str}")
+            if notes:
+                col_a.caption(" · ".join(notes))
             if col_b.button("Del", key=f"del_{doc.document_id}"):
                 service.delete_document(doc.document_id)
                 st.rerun()
