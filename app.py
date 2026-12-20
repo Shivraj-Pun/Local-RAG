@@ -10,6 +10,7 @@ import streamlit as st
 from rag_assistant.api import RAGApplicationService
 from rag_assistant.config import load_settings
 from rag_assistant.domain import AgentResponse, IngestionStatus, RAGError
+from rag_assistant.ingestion import TesseractOCRProvider
 
 st.set_page_config(
     page_title="Local-RAG Assistant",
@@ -25,6 +26,7 @@ def _get_service(
     embedding_provider: str,
     reranker_provider: str,
     final_top_k: int,
+    enable_ocr: bool,
     persist_sessions: bool,
     log_redact_content: bool,
     trace_include_rewritten_query: bool,
@@ -35,6 +37,7 @@ def _get_service(
         embedding_provider,
         reranker_provider,
         final_top_k,
+        enable_ocr,
         persist_sessions,
         log_redact_content,
         trace_include_rewritten_query,
@@ -47,6 +50,7 @@ def _get_service(
             reranker_provider=reranker_provider,
             final_top_k=final_top_k,
             rerank_top_k=max(20, final_top_k),
+            enable_ocr=enable_ocr,
             persist_sessions=persist_sessions,
             log_redact_content=log_redact_content,
             trace_include_rewritten_query=trace_include_rewritten_query,
@@ -120,6 +124,17 @@ def main() -> None:
             "Reranker Provider", ["cross_encoder", "mock", "none"], index=0
         )
         final_top_k = st.slider("Final top-k sources", min_value=1, max_value=15, value=5)
+        ocr_detected = TesseractOCRProvider().is_available()
+        enable_ocr = st.checkbox(
+            "Enable OCR for scanned PDFs",
+            value=ocr_detected,
+            disabled=not ocr_detected,
+            help=(
+                "Uses local Tesseract OCR on image-only PDF pages."
+                if ocr_detected
+                else "Install Tesseract OCR and pytesseract to enable."
+            ),
+        )
 
         st.subheader("Privacy")
         log_redact = st.checkbox("Redact content from logs/traces", value=True)
@@ -133,6 +148,7 @@ def main() -> None:
                 embedding_provider=embedding_provider,
                 reranker_provider=reranker_provider,
                 final_top_k=final_top_k,
+                enable_ocr=enable_ocr,
                 persist_sessions=persist_sessions,
                 log_redact_content=log_redact,
                 trace_include_rewritten_query=show_rewrite,
@@ -152,7 +168,10 @@ def main() -> None:
             f"({'online' if status.llm_available else 'offline'})"
         )
         cal_label = "yes" if status.calibrated_threshold_active else "no"
-        st.write(f"Calibrated threshold: **{cal_label}**")
+        ocr_label = "enabled" if status.ocr_enabled else (
+            "available" if status.ocr_available else "unavailable"
+        )
+        st.write(f"Calibrated threshold: **{cal_label}** | OCR: **{ocr_label}**")
         if status.index_warning:
             st.warning(status.index_warning)
         if not status.llm_available and status.llm_provider == "ollama":

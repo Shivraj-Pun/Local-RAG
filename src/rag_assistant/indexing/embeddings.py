@@ -129,7 +129,9 @@ class SentenceTransformerEmbedder:
     def dimension(self) -> int:
         if self._dimension is None:
             model = self._load_model()
-            dim_fn = getattr(model, "get_sentence_embedding_dimension", None)
+            dim_fn = getattr(model, "get_embedding_dimension", None) or getattr(
+                model, "get_sentence_embedding_dimension", None
+            )
             if callable(dim_fn):
                 dim = dim_fn()
                 if isinstance(dim, int) and dim > 0:

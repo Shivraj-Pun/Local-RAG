@@ -118,6 +118,9 @@ class IngestionService:
         status: IngestionStatus,
         *,
         error_message: str | None = None,
+        scanned_pages: list[int] | None = None,
+        blank_pages: list[int] | None = None,
+        warnings: list[str] | None = None,
     ) -> DocumentRecord:
         record = self._records.get(document_id)
         if record is None:
@@ -125,9 +128,17 @@ class IngestionService:
                 f"Unknown document_id: {document_id}",
                 safe_message="Document was not found.",
             )
-        updated = record.model_copy(
-            update={"ingestion_status": status, "error_message": error_message}
-        )
+        updates: dict[str, object] = {
+            "ingestion_status": status,
+            "error_message": error_message,
+        }
+        if scanned_pages is not None:
+            updates["scanned_pages"] = list(scanned_pages)
+        if blank_pages is not None:
+            updates["blank_pages"] = list(blank_pages)
+        if warnings is not None:
+            updates["warnings"] = list(warnings)
+        updated = record.model_copy(update=updates)
         self._records[document_id] = updated
         self._save_registry()
         return updated

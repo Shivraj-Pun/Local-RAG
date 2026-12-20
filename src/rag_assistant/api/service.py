@@ -16,6 +16,7 @@ from rag_assistant.indexing.chunking import Chunker
 from rag_assistant.indexing.embeddings import DeterministicHashEmbedder, SentenceTransformerEmbedder
 from rag_assistant.indexing.store import IndexBuildSummary, IndexStore
 from rag_assistant.ingestion.extractor import PyMuPDFExtractor
+from rag_assistant.ingestion.ocr import TesseractOCRProvider
 from rag_assistant.ingestion.service import IngestionOutcome, IngestionService
 from rag_assistant.observability.logging import configure_logging
 from rag_assistant.retrieval.evidence import EvidenceAssessor, load_calibration_metadata
@@ -37,6 +38,8 @@ class SystemStatus:
     llm_available: bool
     index_warning: str | None = None
     calibrated_threshold_active: bool = False
+    ocr_available: bool = False
+    ocr_enabled: bool = False
 
 
 class RAGApplicationService:
@@ -58,10 +61,17 @@ class RAGApplicationService:
         self._reranker = reranker if reranker is not None else self._build_reranker(settings)
         self._llm = llm or self._build_llm(settings)
 
+        self._ocr_provider: TesseractOCRProvider | None = None
+        if settings.enable_ocr:
+            candidate_ocr = TesseractOCRProvider()
+            if candidate_ocr.is_available():
+                self._ocr_provider = candidate_ocr
+
         self._extractor = PyMuPDFExtractor(
             max_pages=settings.max_pdf_pages,
             max_extraction_seconds=settings.max_extraction_seconds,
             min_text_chars_per_page=settings.min_text_chars_per_page,
+            ocr_provider=self._ocr_provider,
         )
         self._ingestion = IngestionService(
             uploads_dir=settings.uploads_dir,
@@ -183,6 +193,8 @@ class RAGApplicationService:
             llm_available=self._llm.is_available(),
             index_warning=self._index_warning,
             calibrated_threshold_active=self._assessor.is_calibrated,
+            ocr_available=TesseractOCRProvider().is_available(),
+            ocr_enabled=self._ocr_provider is not None,
         )
 
     def list_documents(self) -> list[DocumentRecord]:
@@ -208,6 +220,7 @@ class RAGApplicationService:
         docs = self._ingestion.list_documents()
         doc_chunks = {}
         doc_hashes = {}
+        doc_diagnostics: dict[str, tuple[list[int], list[int], list[str]]] = {}
         for doc in docs:
             if doc.ingestion_status == IngestionStatus.FAILED:
                 continue
@@ -221,6 +234,18 @@ class RAGApplicationService:
             if file_path is None:
                 continue
             pages = self._extractor.extract(file_path)
+            scanned = [
+                p.page_number
+                for p in pages
+                if p.diagnostics.is_scanned_candidate and not p.diagnostics.ocr_applied
+            ]
+            blank = [p.page_number for p in pages if p.diagnostics.is_blank]
+            warnings: list[str] = []
+            if scanned:
+                warnings.append(f"OCR required for pages: {scanned}")
+            if blank:
+                warnings.append(f"Blank pages detected: {blank}")
+            doc_diagnostics[doc.document_id] = (scanned, blank, warnings)
             doc_chunks[doc.document_id] = self._chunker.chunk_document(doc, pages)
             doc_hashes[doc.document_id] = doc.content_hash
 
@@ -230,7 +255,14 @@ class RAGApplicationService:
             force_rebuild=force_rebuild or self._index_warning is not None,
         )
         for doc_id in doc_chunks:
-            self._ingestion.update_status(doc_id, IngestionStatus.INDEXED)
+            scanned, blank, warnings = doc_diagnostics[doc_id]
+            self._ingestion.update_status(
+                doc_id,
+                IngestionStatus.INDEXED,
+                scanned_pages=scanned,
+                blank_pages=blank,
+                warnings=warnings,
+            )
         self._index_warning = None
         return summary
 
