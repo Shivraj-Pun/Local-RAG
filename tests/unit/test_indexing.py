@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from rag_assistant.domain import (
     DocumentRecord,
     ExtractedPage,

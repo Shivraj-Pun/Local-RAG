@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.fixtures.pdf_builder import create_text_pdf
+
 from rag_assistant.domain import UnsupportedFileError, ValidationError
 from rag_assistant.ingestion import (
     IngestionService,
@@ -12,7 +14,6 @@ from rag_assistant.ingestion import (
     safe_resolve_under,
     sanitize_display_filename,
 )
-from tests.fixtures.pdf_builder import create_text_pdf
 
 
 @pytest.mark.security

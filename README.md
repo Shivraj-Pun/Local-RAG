@@ -64,7 +64,7 @@ Without Ollama, switch `LLM_PROVIDER=mock` in `.env` or the UI sidebar to test t
 ## Running the UI
 
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py
+.\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
 ## Running tests, lint, and type checks

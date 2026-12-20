@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
+
 from rag_assistant.config import AppSettings, load_settings
 from rag_assistant.domain import (
     AgentResponse,

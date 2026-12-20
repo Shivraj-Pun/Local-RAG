@@ -5,6 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.fixtures.pdf_builder import (
+    create_encrypted_pdf,
+    create_rich_fixture_pdf,
+    create_scanned_pdf,
+    create_text_pdf,
+)
+
 from rag_assistant.domain import (
     EncryptedDocumentError,
     FileLimitExceededError,
@@ -17,12 +24,6 @@ from rag_assistant.ingestion import (
     detect_table_like_content,
     extract_headings,
     normalize_page_text,
-)
-from tests.fixtures.pdf_builder import (
-    create_encrypted_pdf,
-    create_rich_fixture_pdf,
-    create_scanned_pdf,
-    create_text_pdf,
 )
 
 

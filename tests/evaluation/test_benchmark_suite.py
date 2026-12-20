@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+
 from rag_assistant.api import RAGApplicationService
 from rag_assistant.config import AppSettings
 from rag_assistant.evaluation import (

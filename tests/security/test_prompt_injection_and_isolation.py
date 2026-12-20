@@ -6,13 +6,14 @@ import json
 from pathlib import Path
 
 import pytest
+from tests.fixtures.pdf_builder import create_text_pdf
+
 from rag_assistant.api import RAGApplicationService
 from rag_assistant.config import AppSettings
 from rag_assistant.domain import AgentResponseStatus
 from rag_assistant.generation import MockLLMProvider
 from rag_assistant.indexing import DeterministicHashEmbedder
 from rag_assistant.retrieval import MockLexicalReranker
-from tests.fixtures.pdf_builder import create_text_pdf
 
 
 @pytest.mark.security

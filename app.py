@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 import streamlit as st
+
 from rag_assistant.api import RAGApplicationService
 from rag_assistant.config import load_settings
 from rag_assistant.domain import AgentResponse, IngestionStatus, RAGError

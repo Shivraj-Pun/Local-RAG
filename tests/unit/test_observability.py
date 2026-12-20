@@ -6,6 +6,7 @@ import json
 import logging
 
 import pytest
+
 from rag_assistant.observability import TraceCollector, redact_value
 from rag_assistant.observability.logging import JsonRedactingFormatter
 

@@ -6,6 +6,7 @@ import json
 
 import httpx
 import pytest
+
 from rag_assistant.domain import (
     ChunkRecord,
     GroundedAnswerDraft,
