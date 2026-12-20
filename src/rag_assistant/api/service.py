@@ -254,6 +254,7 @@ class RAGApplicationService:
             document_scope=document_scope,
             top_k=top_k,
             available_document_count=len(self._ingestion.list_documents()),
+            indexed_chunk_count=self._index_store.chunk_count,
         )
 
     def reset_session(self, session_id: str) -> None:

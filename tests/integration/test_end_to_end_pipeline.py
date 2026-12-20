@@ -44,6 +44,11 @@ def test_full_rag_lifecycle_and_restart_reload(tmp_path: Path) -> None:
     outcome = service.ingest_pdf_path(pdf)
     assert outcome.record.page_count == 4
 
+    # Uploaded but not yet indexed must report an empty index, not generic abstention.
+    unindexed_resp = service.ask("What was Project Helios uptime?", session_id="s-unindexed")
+    assert unindexed_resp.status == AgentResponseStatus.ABSTAINED
+    assert "empty (0 chunks)" in unindexed_resp.answer
+
     summary = service.build_or_update_index()
     assert summary.document_count == 1
     assert summary.chunk_count >= 3

@@ -38,6 +38,12 @@ _EMPTY_INDEX_ANSWER = (
     "document-grounded questions."
 )
 
+_UPLOADED_NOT_INDEXED_ANSWER = (
+    "Documents are uploaded, but the search index is currently empty (0 chunks). "
+    "Select an available embedding provider in the sidebar and build the index before asking "
+    "document-grounded questions."
+)
+
 _ABSTENTION_ANSWER = (
     "I could not find sufficient supporting evidence in the indexed documents to answer "
     "that reliably."
@@ -84,6 +90,7 @@ class RAGAgent:
         document_scope: Sequence[str] | None = None,
         top_k: int | None = None,
         available_document_count: int = 0,
+        indexed_chunk_count: int | None = None,
     ) -> AgentResponse:
         trace = TraceCollector(redact_content=self._log_redact_content)
         session = self._sessions.get_session(session_id)
@@ -159,9 +166,12 @@ class RAGAgent:
         )
 
         if not best_results:
-            answer_text = (
-                _EMPTY_INDEX_ANSWER if available_document_count == 0 else _ABSTENTION_ANSWER
-            )
+            if indexed_chunk_count == 0 and available_document_count > 0:
+                answer_text = _UPLOADED_NOT_INDEXED_ANSWER
+            elif available_document_count == 0 or indexed_chunk_count == 0:
+                answer_text = _EMPTY_INDEX_ANSWER
+            else:
+                answer_text = _ABSTENTION_ANSWER
             self._sessions.append_message(
                 session_id, "user", query, document_scope=effective_scope
             )
